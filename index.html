@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="eqfi">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<title>eqfi</title>
+<meta name="description" content="eqfi gives your iPhone one sound for everything you play. Pick a sound, describe your own, and change it from the Lock Screen.">
+<style>
+  @font-face { font-family: "Inter"; src: url("Inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+  :root {
+    --hue: 265;
+    --accent: hsl(var(--hue) 100% 71%);
+    --accent-soft: hsl(var(--hue) 100% 71% / 0.16);
+    --text: #fff;
+    --dim: #a1a1a8;
+    --faint: #6b6b73;
+    --surface: rgba(255, 255, 255, 0.07);
+    --line: rgba(255, 255, 255, 0.10);
+    /* SF Pro on Apple devices; Inter, bundled with the site, everywhere else. */
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  body { background: #000; color: var(--text); font-family: var(--font); line-height: 1.45; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; background: none; }
+  a { color: inherit; text-decoration: none; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 10px; }
+
+  /* The visualizer sits behind the whole page and keeps moving as you scroll. */
+  #stage { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; }
+  .veil { position: fixed; inset: 0; z-index: 1; pointer-events: none; background: #000; opacity: 0; }
+  main, header, footer { position: relative; z-index: 2; }
+
+  header { position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between;
+           padding: max(14px, env(safe-area-inset-top)) 22px 26px; z-index: 5;
+           background: linear-gradient(#000 10%, rgba(0,0,0,0.75) 55%, transparent); }
+  .mark { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 18px; letter-spacing: -0.2px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 18px var(--accent); transition: background 0.5s, box-shadow 0.5s; }
+  .power { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line);
+           font-size: 14px; font-weight: 600; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+  .power i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); transition: background 0.4s; }
+  body.off .power i, body.off .dot { background: #777; box-shadow: none; }
+
+  section { min-height: 100svh; display: flex; flex-direction: column; justify-content: center; padding: 96px 22px; }
+  .wrap { width: 100%; max-width: 1040px; margin: 0 auto; }
+  .hero { justify-content: flex-end; padding-bottom: 12svh; }
+  .how { min-height: 0; padding-top: 40px; padding-bottom: 80px; }
+  .how .steps { margin-top: 0; }
+  button.phone { cursor: pointer; }
+  h1 { font-size: clamp(44px, 9vw, 104px); line-height: 0.98; letter-spacing: -0.035em; font-weight: 750; max-width: 12ch; }
+  h1 em { font-style: normal; background: linear-gradient(100deg, #fff 0%, hsl(var(--hue) 100% 78%) 45%, hsl(calc(var(--hue) + 60) 100% 70%) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .grain { position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0.07; mix-blend-mode: overlay;
+           background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  .chip:hover, .step:hover { border-color: hsl(var(--hue) 100% 71% / 0.6); transform: translateY(-2px); }
+  .step { transition: transform 0.2s, border-color 0.3s; }
+  .cta { box-shadow: 0 0 calc(18px + 30px * var(--beat, 0)) hsl(var(--hue) 100% 70% / 0.45); }
+  h2 { font-size: clamp(32px, 5.4vw, 60px); line-height: 1.03; letter-spacing: -0.03em; font-weight: 720; max-width: 16ch; }
+  .lead { font-size: clamp(17px, 2.1vw, 22px); color: var(--dim); max-width: 34ch; margin-top: 18px; }
+  .eyebrow { font-size: 13px; font-weight: 650; letter-spacing: 0.09em; text-transform: uppercase; color: var(--accent); margin-bottom: 14px; transition: color 0.5s; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 30px; align-items: center; }
+  .cta { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 26px; border-radius: 16px; background: #fff; color: #000; font-weight: 650; font-size: 17px; transition: transform 0.15s; }
+  .cta:active, .chip:active, .ghost:active { transform: scale(0.97); }
+  .ghost { display: inline-flex; align-items: center; min-height: 52px; padding: 0 22px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); font-weight: 600; font-size: 17px;
+           backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); transition: transform 0.15s; }
+  .hint { font-size: 14px; color: var(--faint); margin-top: 18px; }
+
+  /* Sounds: six, as in the app. */
+  .sounds { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; max-width: 460px; }
+  .chip { text-align: left; padding: 11px 16px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line);
+          backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); transition: transform 0.15s, border-color 0.3s, background 0.3s; }
+  .chip b { display: flex; align-items: center; gap: 9px; font-size: 17px; font-weight: 650; }
+  .chip b::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: hsl(var(--h) 100% 68%); box-shadow: 0 0 14px hsl(var(--h) 100% 68% / 0.8); flex: none; }
+  .chip span { display: block; font-size: 13.5px; color: var(--dim); margin-top: 6px; }
+  .chip[aria-pressed="true"] { border-color: hsl(var(--h) 100% 68%); background: hsl(var(--h) 100% 68% / 0.16); }
+
+  /* Describe your own. */
+  .make { display: flex; gap: 10px; margin-top: 30px; max-width: 560px; }
+  .make input { flex: 1; min-width: 0; min-height: 54px; padding: 0 18px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); font-size: 17px;
+                backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+  .make input::placeholder { color: var(--faint); }
+  .ideas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; max-width: 560px; }
+  .idea { padding: 8px 14px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: 14px; font-weight: 550; }
+  .made { margin-top: 22px; min-height: 76px; max-width: 560px; }
+  .made .card { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: 20px; background: var(--accent-soft); border: 1px solid var(--accent);
+                backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); animation: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .made .orb { width: 40px; height: 40px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, var(--accent) 45%, transparent 75%); flex: none; }
+  .made b { font-size: 18px; } .made small { display: block; color: var(--dim); font-size: 14px; }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+
+  /* Lock Screen. */
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; }
+  .phone { position: relative; justify-self: center; width: min(280px, 70vw); aspect-ratio: 9 / 18.5; border-radius: 46px; background: #000; padding: 16px; display: flex; flex-direction: column;
+           border: 1px solid rgba(255,255,255,0.22); overflow: hidden;
+           box-shadow: inset 0 0 0 5px #0b0b0d, 0 30px 80px rgba(0,0,0,0.7), 0 0 calc(36px + 70px * var(--beat, 0)) hsl(var(--hue) 100% 62% / calc(0.28 + 0.35 * var(--beat, 0)));
+           transform: perspective(1100px) rotateY(calc(var(--ry, 0) * 1deg)) rotateX(calc(var(--rx, 0) * 1deg)); transition: transform 0.25s ease-out; will-change: transform; }
+  .phone::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(125deg, rgba(255,255,255,0.09), transparent 32%, transparent 70%, rgba(255,255,255,0.04)); }
+  body.off .phone { box-shadow: inset 0 0 0 5px #0b0b0d, 0 30px 80px rgba(0,0,0,0.7); }
+  .hero-phone { position: absolute; left: 68%; top: 46%; width: auto; height: min(62svh, 620px); margin: 0;
+                transform: translate(-50%, -50%) perspective(1100px) rotateY(calc(var(--ry, 0) * 1deg + -8deg)) rotateX(calc(var(--rx, 0) * 1deg + 3deg)); }
+  .hero { position: relative; }
+  @media (min-width: 901px) { .hero h1 { font-size: clamp(48px, 6.4vw, 104px); max-width: 9.5ch; } .hero .lead { max-width: 26ch; } }
+  .lockside { justify-self: center; display: grid; gap: 18px; justify-items: center; width: min(300px, 80vw); }
+  .lockside .phone { width: min(210px, 52vw); border-radius: 36px; padding: 12px; }
+  .lockside .phone .island { width: 70px; height: 21px; }
+  .lockside .live { width: 100%; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+  .tape { position: relative; z-index: 2; overflow: hidden; padding: 4svh 0; white-space: nowrap; -webkit-mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent); mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent); }
+  .tape div { display: inline-block; font-size: clamp(64px, 13vw, 190px); font-weight: 800; letter-spacing: -0.04em; line-height: 1; color: transparent;
+              -webkit-text-stroke: 1.5px hsl(var(--hue) 100% 72% / 0.55); animation: slide 38s linear infinite; }
+  .tape span { padding-right: 0.45em; }
+  @keyframes slide { to { transform: translateX(-50%); } }
+  .island { align-self: center; width: 96px; height: 28px; border-radius: 999px; background: #000; display: flex; align-items: center; justify-content: flex-end; padding: 0 10px; }
+  .island i { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); transition: background 0.5s, box-shadow 0.5s; }
+  body.off .island i { background: #777; box-shadow: none; }
+  .live { padding: 14px; border-radius: 24px; background: rgba(255,255,255,0.10); border: 1px solid var(--line); }
+  .live p { font-size: 13px; color: var(--dim); display: flex; justify-content: space-between; }
+  .live p b { color: #fff; font-weight: 650; }
+  .dots { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin: 12px 0; }
+  .dots button { aspect-ratio: 1; border-radius: 50%; background: hsl(var(--h) 100% 66%); opacity: 0.5; transition: opacity 0.3s, transform 0.2s, box-shadow 0.3s; }
+  .dots button[aria-pressed="true"] { opacity: 1; box-shadow: 0 0 0 2px #000, 0 0 0 4px #fff; }
+  body.off .dots button { background: #666; }
+  .toggle { width: 100%; min-height: 40px; border-radius: 14px; background: rgba(255,255,255,0.12); font-weight: 650; font-size: 15px; }
+
+  /* Visualizer styles. */
+  .looks { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 30px; }
+  .look { min-height: 46px; padding: 0 18px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-weight: 600; font-size: 15px;
+          backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); transition: background 0.3s, color 0.3s; }
+  .look[aria-pressed="true"] { background: #fff; color: #000; border-color: #fff; }
+
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 36px; }
+  .step { padding: 22px; border-radius: 24px; background: var(--surface); border: 1px solid var(--line); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+  .step i { font-style: normal; font-size: 13px; font-weight: 700; color: var(--accent); transition: color 0.5s; }
+  .step h3 { font-size: 21px; letter-spacing: -0.01em; margin: 8px 0 6px; }
+  .step p { color: var(--dim); font-size: 15.5px; }
+
+  footer { padding: 40px 22px max(40px, env(safe-area-inset-bottom)); color: var(--faint); font-size: 14px; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 24px; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 24px; }
+
+  .reveal { opacity: 0; transform: translateY(18px); transition: opacity 0.7s, transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .reveal.in { opacity: 1; transform: none; }
+
+  @media (max-width: 900px) {
+    .two { grid-template-columns: 1fr; gap: 36px; }
+    .steps { grid-template-columns: 1fr; }
+    .hero { padding-bottom: 5svh; }
+    .chip { padding: 9px 13px; } .chip b { font-size: 15px; gap: 7px; } .sounds { gap: 8px; margin-top: 22px; }
+    .hero-phone { top: 23%; height: 29svh; }
+    .how { padding-top: 20px; }
+    .hero-phone { left: 50%; top: 25%; height: 31svh; border-radius: 34px; padding: 11px; }
+    .hero-phone .island { width: 62px; height: 19px; }
+    section { padding: 84px 20px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .reveal { opacity: 1; transform: none; transition: none; }
+    .made .card { animation: none; }
+    .tape div { animation: none; }
+    .phone { transition: none; }
+  }
+  /* One screen: everything in the middle, nothing to scroll. */
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body { -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; touch-action: manipulation; -webkit-touch-callout: none; }
+  #stage { height: 100dvh; }
+  body { cursor: pointer; }
+  main { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; padding: 24px; gap: 10px; pointer-events: none; }
+  main::before { content: ""; position: absolute; left: 50%; top: 50%; width: min(90vw, 560px); aspect-ratio: 1; transform: translate(-50%, -50%); z-index: -1; background: radial-gradient(closest-side, rgba(0,0,0,0.55), transparent); }
+  main h1 { font-size: clamp(56px, 19vmin, 190px); max-width: none; letter-spacing: -0.05em; line-height: 0.9; text-shadow: 0 0 calc(30px + 60px * var(--beat, 0)) hsl(var(--hue) 100% 70% / 0.7); animation: rise 1.2s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  main .lead { margin: 0; max-width: none; color: #fff; opacity: 0.85; animation: rise 1.2s 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  main .soon { margin-top: 6px; font-size: 13px; font-weight: 650; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); transition: color 0.5s; animation: rise 1.2s 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  @media (prefers-reduced-motion: reduce) { main h1, main .lead, main .soon { animation: none; } }
+  .store { cursor: pointer; position: fixed; z-index: 3; top: max(18px, calc(env(safe-area-inset-top) + 6px)); right: max(18px, calc(env(safe-area-inset-right) + 6px)); display: block; line-height: 0; border-radius: 12px; opacity: 0.8;
+           background: hsl(var(--hue) 100% 70% / 0.12); border: 1px solid hsl(var(--hue) 100% 80% / 0.28); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); animation: rise 1.2s 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  @media (prefers-reduced-motion: reduce) { .store { animation: none; } }
+</style>
+</head>
+<body>
+<canvas id="stage" aria-hidden="true"></canvas>
+<div class="veil" id="veil"></div>
+<div class="grain"></div>
+
+<!-- Points to nothing for now. Put the App Store address in href and remove the onclick when the app is listed. -->
+<a class="store" href="#" aria-label="App Store" onclick="event.preventDefault(); event.stopPropagation();">
+  <svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true">
+    <g stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none">
+      <path d="M22.2 13.2 13.4 33.6"/><path d="M25.8 13.2 34.6 33.6"/><path d="M26.4 19.6 21 31"/><path d="M10.6 28.6h14.2"/><path d="M30.4 28.6h7"/>
+    </g>
+  </svg>
+</a>
+
+<main>
+  <h1>eqfi</h1>
+</main>
+
+<script>
+(() => {
+  // ---- The six starting sounds, as in the app. low / mid / high say how the picture moves.
+  const SOUNDS = [
+    { name: "Club",    about: "Deep and heavy",     hue: 265, low: 1.0,  mid: 0.45, high: 0.3 },
+    { name: "Radio",   about: "Small and nostalgic", hue: 35,  low: 0.2,  mid: 0.9,  high: 0.25 },
+    { name: "Sparkle", about: "Bright and light",   hue: 190, low: 0.3,  mid: 0.5,  high: 1.0 },
+    { name: "Lounge",  about: "Warm, soft, close",  hue: 12,  low: 0.6,  mid: 0.75, high: 0.15 },
+    { name: "Stage",   about: "Big and wide",       hue: 140, low: 0.95, mid: 0.3,  high: 0.9 },
+    { name: "Vocal",   about: "Voices up front",    hue: 320, low: 0.3,  mid: 1.0,  high: 0.55 },
+  ];
+  const LOOKS = ["Orb", "Tunnel", "Ripple", "Galaxy"];
+  const state = { sound: { ...SOUNDS[0] }, target: { ...SOUNDS[0] }, look: 0, on: true, power: 1, show: 1, switchAt: 9 };
+  const $ = (id) => document.getElementById(id);
+  const root = document.documentElement;
+
+  // ---- One control: tap anywhere for the next style and colour. They also change together by themselves.
+  let at = 0;
+  addEventListener("click", () => { state.switchAt = 0; });
+
+  // ---- The visualizer
+  const canvas = $("stage"), ctx = canvas.getContext("2d");
+  let W = 0, H = 0, DPR = 1;
+  function resize() {
+    W = innerWidth; H = innerHeight;
+    // Sharp on phones and laptops, but never more than about four million points, so very large screens stay smooth.
+    DPR = Math.max(1, Math.min(devicePixelRatio || 1, 2, Math.sqrt(4e6 / (W * H))));
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  addEventListener("resize", resize); addEventListener("orientationchange", resize); resize();
+
+  // Music that isn't there: a beat, a bass line, a melody and a shimmer, made from time.
+  function music(t) {
+    const beat = (t * 2) % 1;                                  // 120 beats a minute
+    const kick = Math.pow(1 - beat, 4);
+    const low = 0.35 + 0.65 * kick * (0.75 + 0.25 * Math.sin(t * 0.9));
+    const mid = 0.5 + 0.28 * Math.sin(t * 2.3) + 0.22 * Math.sin(t * 3.7 + 1.3);
+    const high = 0.5 + 0.3 * Math.sin(t * 9.1) * Math.sin(t * 1.7) + 0.2 * Math.sin(t * 13.3 + 2);
+    return { low, mid: Math.max(0, mid), high: Math.max(0, high), kick };
+  }
+  const noise = (i, t, speed) => 0.5 + 0.5 * Math.sin(i * 12.9898 + t * speed) * Math.sin(i * 4.1414 - t * speed * 0.61);
+  const colour = (shift, light, alpha) => `hsl(${(state.sound.hue + shift + 360) % 360} ${state.power > 0.05 ? 95 * state.power : 0}% ${light}% / ${alpha})`;
+
+  // A line drawn twice, wide and faint under thin and bright, so it glows.
+  function glow(path, shift, light, alpha, width) {
+    ctx.lineJoin = ctx.lineCap = "round";
+    ctx.strokeStyle = colour(shift, light, alpha * 0.22); ctx.lineWidth = width * 5; ctx.stroke(path);
+    ctx.strokeStyle = colour(shift, Math.min(92, light + 14), alpha); ctx.lineWidth = width; ctx.stroke(path);
+  }
+  // Dust drifting out from the middle, behind every style.
+  const DUST = Array.from({ length: 110 }, () => ({ a: Math.random() * 6.283, d: Math.random(), v: 0.03 + Math.random() * 0.07, size: 0.5 + Math.random() * 1.6 }));
+  function dust(dt, m, s) {
+    const cx = centre(), cy = middle(), far = Math.hypot(W, H) * 0.6;
+    for (const p of DUST) {
+      p.d += dt * p.v * (0.4 + 1.8 * m.low * s.low);
+      if (p.d > 1) { p.d = 0; p.a = Math.random() * 6.283; }
+      const r = far * p.d * p.d + 20;
+      ctx.fillStyle = colour(20, 80, 0.7 * Math.sin(p.d * Math.PI));
+      ctx.beginPath(); ctx.arc(cx + Math.cos(p.a) * r, cy + Math.sin(p.a) * r, p.size * (1 + p.d), 0, 6.283); ctx.fill();
+    }
+  }
+
+  // The picture's size: the short side of the screen, a little larger on an upright phone so it fills it.
+  function size() { return Math.min(W, H) * (H > W * 1.3 ? 1.3 : 1); }
+
+  // ---- Four styles, all drawn in depth: x across, y down, z away from the viewer.
+  const level = (band, m, s) => band === 0 ? m.low * s.low : band === 1 ? m.mid * s.mid : m.high * s.high;
+  function turn(p, ry, rx) {                                  // spin a point around the upright axis, then tip it
+    const x = p[0] * Math.cos(ry) + p[2] * Math.sin(ry), z0 = p[2] * Math.cos(ry) - p[0] * Math.sin(ry);
+    return [x, p[1] * Math.cos(rx) - z0 * Math.sin(rx), z0 * Math.cos(rx) + p[1] * Math.sin(rx)];
+  }
+
+  // Sphere: a turning globe whose surface stands up with the music.
+  const GLOBE = Array.from({ length: 900 }, (_, i) => {
+    const y = 1 - (2 * (i + 0.5)) / 900, r = Math.sqrt(1 - y * y), a = i * 2.39996;
+    return { p: [Math.cos(a) * r, y, Math.sin(a) * r], band: y > 0.33 ? 2 : y > -0.33 ? 1 : 0 };
+  });
+  function sphere(t, m, s) {
+    const cx = centre(), cy = middle(), R = size() * 0.3 * (1 + 0.06 * m.kick * s.low);
+    const ry = t * 0.28, rx = 0.35 + 0.3 * Math.sin(t * 0.21);
+    ctx.lineCap = "round";
+    GLOBE.forEach((g, i) => {
+      const lift = 1 + 0.5 * level(g.band, m, s) * Math.pow(noise(i * 0.37, t, 2.2 + g.band * 1.6), 2);
+      const q = turn(g.p, ry, rx), k = 3 / (3 + q[2]), k2 = 3 / (3 + q[2] * lift), near = (1 - q[2]) / 2;
+      const x1 = cx + q[0] * R * k, y1 = cy + q[1] * R * k, x2 = cx + q[0] * lift * R * k2, y2 = cy + q[1] * lift * R * k2;
+      ctx.strokeStyle = colour(g.band * 40 - 40 + 60 * (lift - 1), 55 + 25 * near, 0.12 + 0.8 * near * near);
+      ctx.lineWidth = 0.6 + 1.8 * near;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.fillStyle = colour(g.band * 40 - 40, 85, 0.15 + 0.85 * near * near);
+      ctx.beginPath(); ctx.arc(x2, y2, 0.5 + 1.6 * near * (lift - 0.4), 0, 6.283); ctx.fill();
+    });
+  }
+
+  // Land: flying low over hills that rise and fall with the music, towards a light on the horizon.
+  function land(t, m, s) {
+    const cx = centre(), unit = size(), F = Math.max(W, H) * 0.55, horizon = middle() - unit * 0.02, cam = 0.42;
+    const sun = ctx.createRadialGradient(cx, horizon, 0, cx, horizon, unit * (0.3 + 0.08 * m.kick * s.low));
+    sun.addColorStop(0, colour(20, 80, 0.55)); sun.addColorStop(0.5, colour(0, 55, 0.14)); sun.addColorStop(1, colour(0, 50, 0));
+    ctx.fillStyle = sun; ctx.fillRect(0, 0, W, horizon + 1);
+    const rows = 30, cols = 48, depth = 5, dz = depth / rows, speed = 0.5 + 0.9 * s.low, slide = (t * speed) % dz, wide = 3.4;
+    const high = (x, z) => {
+      const zw = z + t * speed, side = Math.min(1, Math.abs(x) * 0.9) + 0.12;       // flatter down the middle
+      return side * (0.42 * m.low * s.low * Math.sin(x * 1.4 + zw * 0.9) * Math.sin(zw * 0.6) + 0.2 * m.mid * s.mid * Math.sin(x * 3.7 - zw * 2.2) + 0.09 * m.high * s.high * Math.sin(x * 9 + zw * 5.3));
+    };
+    const at = (x, z) => [cx + (x * F) / z, horizon + ((cam - high(x, z)) * F) / z];
+    for (let r = rows; r >= 1; r--) {
+      const z = r * dz - slide + 0.25, fade = Math.pow(1 - (z - 0.25) / depth, 1.5), row = new Path2D();
+      for (let c = 0; c <= cols; c++) { const [x, y] = at((c / cols - 0.5) * 2 * wide, z); c ? row.lineTo(x, y) : row.moveTo(x, y); }
+      ctx.strokeStyle = colour(60 * (1 - fade) - 20, 52 + 26 * fade, 0.1 + 0.85 * fade); ctx.lineWidth = 0.6 + 1.8 * fade; ctx.stroke(row);
+    }
+    for (let c = 0; c <= cols; c += 2) {
+      const line = new Path2D(), x = (c / cols - 0.5) * 2 * wide;
+      for (let r = rows; r >= 1; r--) { const [px, py] = at(x, r * dz - slide + 0.25); r === rows ? line.moveTo(px, py) : line.lineTo(px, py); }
+      ctx.strokeStyle = colour(-20, 60, 0.22); ctx.lineWidth = 1; ctx.stroke(line);
+    }
+  }
+
+  // Knot: three strands wound through each other, turning, each swelling with its part of the music.
+  function knot(t, m, s) {
+    const cx = centre(), cy = middle(), R = size() * 0.27, steps = 360, ry = t * 0.31, rx = t * 0.19;
+    ctx.lineCap = "round";
+    const parts = [];
+    for (let strand = 0; strand < 3; strand++) {
+      const lv = level(strand, m, s);
+      let last = null;
+      for (let i = 0; i <= steps; i++) {
+        const a = (i / steps) * 6.283, tube = 3 * a + strand * 2.094 + t * 0.6;
+        const ring = 1 + (0.42 + 0.14 * lv) * Math.cos(tube), swell = 1 + 0.12 * lv * Math.sin(8 * a + t * 3);
+        const q = turn([ring * Math.cos(2 * a) * swell, ring * Math.sin(2 * a) * swell, (0.42 + 0.14 * lv) * Math.sin(tube)], ry, rx);
+        const k = 3.4 / (3.4 + q[2]), now = [cx + q[0] * R * k, cy + q[1] * R * k, q[2], k];
+        if (last) parts.push([last, now, strand, lv, a]);
+        last = now;
+      }
+    }
+    parts.sort((a, b) => b[1][2] - a[1][2]);                 // far pieces first
+    for (const [from, to, strand, lv, a] of parts) {
+      const near = Math.min(1, Math.max(0, (1.5 - to[2]) / 3));
+      ctx.strokeStyle = colour(strand * 45 - 45 + 25 * Math.sin(a * 2 + t), 45 + 35 * near, 0.15 + 0.8 * near);
+      ctx.lineWidth = (2.2 + 6 * lv) * to[3] * (0.4 + near);
+      ctx.beginPath(); ctx.moveTo(from[0], from[1]); ctx.lineTo(to[0], to[1]); ctx.stroke();
+    }
+  }
+
+  // Warp: streaks of light spiralling past, faster with the lows.
+  const STREAKS = Array.from({ length: 420 }, (_, i) => ({ a: Math.random() * 6.283, r: 0.3 + Math.random() * 1.2, z: Math.random(), band: i % 3 }));
+  function warp(t, m, s, dt) {
+    const cx = centre(), cy = middle(), unit = size() * 0.16, speed = 0.12 + 0.5 * m.low * s.low;
+    ctx.lineCap = "round";
+    for (const p of STREAKS) {
+      p.z -= dt * speed * (0.6 + 0.4 * p.r);
+      if (p.z < 0.03) { p.z = 1; p.a = Math.random() * 6.283; }
+      const lv = level(p.band, m, s), r = p.r * (1 + 0.35 * lv), tail = p.z + 0.02 + 0.09 * lv + 0.05 * speed;
+      const a1 = p.a + p.z * 2.4 + t * 0.15, a2 = p.a + tail * 2.4 + t * 0.15, near = 1 - p.z;
+      ctx.strokeStyle = colour(p.band * 45 - 45, 55 + 30 * near, near * near * 0.95);
+      ctx.lineWidth = 0.5 + 3 * near * near;
+      ctx.beginPath(); ctx.moveTo(cx + (Math.cos(a2) * r * unit) / tail, cy + (Math.sin(a2) * r * unit) / tail);
+      ctx.lineTo(cx + (Math.cos(a1) * r * unit) / p.z, cy + (Math.sin(a1) * r * unit) / p.z); ctx.stroke();
+    }
+  }
+  // Ring: a doughnut of points with waves running round it.
+  const RING = Array.from({ length: 1100 }, (_, i) => ({ u: (i % 50) / 50 * 6.283, v: Math.floor(i / 50) / 22 * 6.283, band: Math.floor(i / 50) % 3 }));
+  function ring(t, m, s) {
+    const cx = centre(), cy = middle(), R = size() * 0.21, ry = t * 0.3, rx = 1.05 + 0.35 * Math.sin(t * 0.23);
+    for (const g of RING) {
+      const lv = level(g.band, m, s), fat = 0.42 * (1 + 0.55 * lv * Math.sin(g.v * 3 + t * 2.4) * Math.sin(g.v * 3 + t * 2.4));
+      const v = g.v + t * 0.25, u = g.u + t * 0.5 + g.v;
+      const q = turn([(1.25 + fat * Math.cos(u)) * Math.cos(v), fat * Math.sin(u), (1.25 + fat * Math.cos(u)) * Math.sin(v)], ry, rx);
+      const k = 4 / (4 + q[2]), near = Math.min(1, Math.max(0, (1.7 - q[2]) / 3.4));
+      ctx.fillStyle = colour(g.band * 40 - 40 + 40 * Math.cos(u), 50 + 35 * near, 0.12 + 0.88 * near * near);
+      ctx.beginPath(); ctx.arc(cx + q[0] * R * k, cy + q[1] * R * k, (0.6 + 2.2 * near) * (0.7 + 0.9 * lv), 0, 6.283); ctx.fill();
+    }
+  }
+
+  // Helix: two strands twisting round each other, joined by bars that stretch with the music.
+  function helix(t, m, s) {
+    const cx = centre(), cy = middle(), R = size() * 0.2, tall = Math.min(H * 0.42, size() * 0.5), rungs = 46, ry = t * 0.5, rx = 0.25 * Math.sin(t * 0.3), lean = 0.35;
+    ctx.lineCap = "round";
+    const items = [];
+    for (let i = 0; i < rungs; i++) {
+      const f = i / (rungs - 1), band = f < 0.34 ? 0 : f < 0.67 ? 1 : 2, lv = level(band, m, s) * (0.5 + 0.5 * noise(i, t, 3));
+      const a = f * 9.5 + t * 0.9, w = 0.75 + 0.7 * lv, y = (f - 0.5) * 2;
+      const one = turn([Math.cos(a) * w, y * (tall / R), Math.sin(a) * w], ry, rx), two = turn([-Math.cos(a) * w, y * (tall / R), -Math.sin(a) * w], ry, rx);
+      const spot = (q) => { const k = 5 / (5 + q[2]); return [cx + (q[0] + q[1] * lean) * R * k, cy + q[1] * R * k, q[2]]; };
+      items.push([spot(one), spot(two), band, lv]);
+    }
+    for (const [a, b, band, lv] of items) {
+      const near = Math.min(1, Math.max(0, (1.6 - (a[2] + b[2]) / 2) / 3.2));
+      ctx.strokeStyle = colour(band * 45 - 45, 55, 0.12 + 0.3 * lv); ctx.lineWidth = 1 + 2 * lv;
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      for (const p of [a, b]) {
+        const front = Math.min(1, Math.max(0, (1.6 - p[2]) / 3.2));
+        ctx.fillStyle = colour(band * 45 - 45, 55 + 30 * front, 0.2 + 0.8 * front);
+        ctx.beginPath(); ctx.arc(p[0], p[1], (1.5 + 4 * front) * (0.7 + lv), 0, 6.283); ctx.fill();
+      }
+    }
+  }
+
+  // Lattice: a block of lights with a wave of sound passing through it.
+  const BLOCK = []; for (let x = -3; x <= 3; x++) for (let y = -3; y <= 3; y++) for (let z = -3; z <= 3; z++) BLOCK.push([x / 3, y / 3, z / 3]);
+  function lattice(t, m, s) {
+    const cx = centre(), cy = middle(), R = size() * 0.22 * (1 + 0.08 * m.kick * s.low), ry = t * 0.27, rx = 0.5 + 0.3 * Math.sin(t * 0.19);
+    const dots = BLOCK.map((p) => {
+      const far = Math.hypot(p[0], p[1], p[2]) / 1.732, band = far < 0.4 ? 0 : far < 0.7 ? 1 : 2;
+      const pulse = level(band, m, s) * Math.pow(0.5 + 0.5 * Math.sin(far * 9 - t * 4), 2), push = 1 + 0.35 * pulse;
+      return [turn([p[0] * push, p[1] * push, p[2] * push], ry, rx), band, pulse];
+    }).sort((a, b) => b[0][2] - a[0][2]);
+    for (const [q, band, pulse] of dots) {
+      const k = 3.6 / (3.6 + q[2]), near = Math.min(1, Math.max(0, (1.8 - q[2]) / 3.6));
+      ctx.fillStyle = colour(band * 45 - 45 + 50 * pulse, 48 + 38 * near, 0.1 + 0.9 * near * near);
+      ctx.beginPath(); ctx.arc(cx + q[0] * R * k, cy + q[1] * R * k, (1.5 + 3.4 * near) * (0.8 + 2.2 * pulse), 0, 6.283); ctx.fill();
+    }
+  }
+
+  // Gyro: hoops inside hoops, each turning its own way and swelling with its part of the music.
+  function gyro(t, m, s) {
+    const cx = centre(), cy = middle(), R = size() * 0.3, hoops = 9, steps = 96, parts = [];
+    ctx.lineCap = "round";
+    for (let h = 0; h < hoops; h++) {
+      const band = h % 3, lv = level(band, m, s), r = (0.3 + 0.7 * (h + 1) / hoops) * (1 + 0.12 * lv);
+      const ry = t * (0.25 + 0.09 * h) * (h % 2 ? 1 : -1) + h, rx = t * (0.18 + 0.07 * h) + h * 0.7;
+      let last = null;
+      for (let i = 0; i <= steps; i++) {
+        const a = (i / steps) * 6.283, wob = 1 + 0.07 * lv * Math.sin(a * (5 + band * 3) + t * 3);
+        const q = turn([Math.cos(a) * r * wob, 0, Math.sin(a) * r * wob], ry, rx), k = 3.4 / (3.4 + q[2]);
+        const now = [cx + q[0] * R * k, cy + q[1] * R * k, q[2]];
+        if (last) parts.push([last, now, band, lv]);
+        last = now;
+      }
+    }
+    parts.sort((a, b) => b[1][2] - a[1][2]);
+    for (const [from, to, band, lv] of parts) {
+      const near = Math.min(1, Math.max(0, (1.1 - to[2]) / 2.2));
+      ctx.strokeStyle = colour(band * 45 - 45, 50 + 36 * near, 0.22 + 0.78 * near);
+      ctx.lineWidth = (1.6 + 3.6 * lv) * (0.6 + near);
+      ctx.beginPath(); ctx.moveTo(from[0], from[1]); ctx.lineTo(to[0], to[1]); ctx.stroke();
+    }
+  }
+  const DRAW = [sphere, land, ring, knot, lattice, warp, helix, gyro];
+  // On a wide screen the picture sits to the right, clear of the words.
+  function centre() { return W / 2; }
+  // On a phone it sits in the upper part, above the words.
+  function middle() { return W > 900 ? H * 0.5 : H * 0.5; }
+
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  let last = 0, clock = 0, lastHue = -1;
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
+    if (!still.matches) clock += dt;
+    // Ease towards the chosen sound, and towards grey when off.
+    const k = 1 - Math.pow(0.002, dt);
+    for (const key of ["low", "mid", "high"]) state.sound[key] += (state.target[key] - state.sound[key]) * k;
+    const turn = ((state.target.hue - state.sound.hue + 540) % 360) - 180;
+    state.sound.hue = (state.sound.hue + turn * k + 360) % 360;
+    state.power += ((state.on ? 1 : 0) - state.power) * k;
+    const hue = Math.round(state.sound.hue);
+    if (hue !== lastHue) { root.style.setProperty("--hue", hue); lastHue = hue; }
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.globalCompositeOperation = "source-over";
+    const m0 = music(clock), swell = 1 + 0.08 * m0.kick * state.sound.low * state.power;
+    const back = ctx.createRadialGradient(centre(), middle(), 0, centre(), middle(), Math.max(W, H) * 0.7 * swell);
+    back.addColorStop(0, colour(0, 20, 0.9)); back.addColorStop(0.45, colour(40, 9, 0.9)); back.addColorStop(1, "#000");
+    ctx.fillStyle = back; ctx.fillRect(0, 0, W, H);
+    // A second, slower light in a neighbouring colour, wandering.
+    const wx = W * (0.5 + 0.35 * Math.sin(clock * 0.13)), wy = H * (0.6 + 0.25 * Math.cos(clock * 0.17));
+    const wander = ctx.createRadialGradient(wx, wy, 0, wx, wy, Math.max(W, H) * 0.45);
+    wander.addColorStop(0, colour(-60, 30, 0.22)); wander.addColorStop(1, colour(-60, 20, 0));
+    ctx.fillStyle = wander; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = "lighter";
+    const m = music(clock);
+    root.style.setProperty("--beat", (m.kick * state.sound.low * state.power).toFixed(3));
+    const quiet = 0.25 + 0.75 * state.power;                    // off: it barely moves
+    dust(still.matches ? 0 : dt, { low: m.low * quiet }, state.sound);
+    // The style changes by itself every few seconds (or on a tap of the phone): fade out, swap, fade in.
+    if (clock >= state.switchAt) {
+      state.show -= dt * 3.5;
+      if (state.show <= 0) { state.show = 0; state.look = (state.look + 1) % DRAW.length; state.switchAt = clock + 9;
+        at = (at + 1) % SOUNDS.length; state.target = { ...SOUNDS[at] }; }
+    } else if (state.show < 1) state.show = Math.min(1, state.show + dt * 3.5);
+    ctx.globalAlpha = state.show;
+    DRAW[state.look](clock, { low: m.low * quiet, mid: m.mid * quiet, high: m.high * quiet, kick: m.kick * state.power }, state.sound, still.matches ? 0 : dt);
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
